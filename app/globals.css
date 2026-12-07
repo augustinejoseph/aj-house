@@ -1488,3 +1488,13 @@ tbody th {
 @media (prefers-reduced-motion: reduce) {
   .login-spinner { animation: none; }
 }
+
+.house-card { cursor: pointer; }
+.card-photo:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: -3px;
+}
+.card-bottom { flex-wrap: wrap; }
+.card-bottom .shortlist-button { padding: 8px 10px; }
+.shortlist-button[aria-pressed="true"] { background: #e9edda; }
+.carousel-controls button { min-width: 44px; min-height: 44px; }

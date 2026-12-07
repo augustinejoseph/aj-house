@@ -431,6 +431,12 @@ test("YouTube thumbnail, cover choice, and card photo arrows and swipes", async 
     .getByRole("button", { name: "Next photo of The corner house" })
     .click();
   await expect(page.getByText("2 / 2")).toBeVisible();
+  const photoGroup = page.getByRole("group", { name: "Photos of The corner house. Use left and right arrow keys." });
+  await photoGroup.focus();
+  await page.keyboard.press("ArrowLeft");
+  await expect(page.getByText("1 / 2")).toBeVisible();
+  await page.keyboard.press("ArrowRight");
+  await expect(page.getByText("2 / 2")).toBeVisible();
   const card = page.locator(".card-photo").first();
   await card.evaluate((element) => {
     const touch = (x: number) =>
@@ -589,4 +595,25 @@ test("photo manager lists uploaded photos, selects primary, and deletes", async 
   ).toBeVisible();
   expect(records[0].data.coverPhotoId).toBeNull();
   await page.getByRole("button", { name: "Done with photos" }).click();
+});
+
+test("card shortlist toggles persist without opening details, and the card opens details", async ({ page }) => {
+  const records = await setup(page);
+  await page.route(`**/api/houses/${firstId}`, async (route) => {
+    const body = route.request().postDataJSON();
+    expect(body.version).toBe(records[0].version);
+    records[0] = { ...records[0], data: body.data, version: records[0].version + 1 };
+    await route.fulfill({ json: records[0] });
+  });
+  const card = page.locator(".house-card").first();
+  await card.getByRole("button", { name: "Remove from shortlist" }).click();
+  await expect(card.getByRole("button", { name: "♡ Shortlist", exact: true })).toBeEnabled();
+  expect(records[0].data.status).toBe("visited");
+  await card.getByRole("button", { name: "♡ Shortlist", exact: true }).click();
+  await expect(card.getByRole("button", { name: "Remove from shortlist" })).toBeEnabled();
+  expect(records[0].data.status).toBe("shortlisted");
+  await page.reload();
+  await expect(card.getByRole("button", { name: "Remove from shortlist" })).toBeVisible();
+  await card.locator(".locality").click();
+  await expect(page.getByRole("heading", { name: "The corner house" })).toBeVisible();
 });

@@ -280,6 +280,25 @@ export default function HouseApp() {
       await authFailure(error);
     }
   }
+  async function toggleShortlist(house: House) {
+    if (!editable) return;
+    try {
+      const result: House = await api(`/api/houses/${house.id}`, {
+        method: "PUT",
+        body: JSON.stringify({
+          version: house.version,
+          data: {
+            ...house.data,
+            status: house.data.status === "shortlisted" ? "visited" : "shortlisted",
+          },
+        }),
+      });
+      setHouses((list) => list.map((item) => item.id === result.id ? result : item));
+      await load();
+    } catch (error) {
+      await authFailure(error);
+    }
+  }
   async function clearCache() {
     setCacheEnabled(false);
     try {
@@ -628,6 +647,8 @@ export default function HouseApp() {
                       checked={selected.includes(h.id)}
                       onSelect={() => toggleCompare(h.id)}
                       onOpen={() => setDetail(h.id)}
+                      editable={editable}
+                      onShortlist={() => toggleShortlist(h)}
                       email={email}
                       online={online}
                       cacheEnabled={cacheEnabled}
@@ -747,8 +768,10 @@ type ImageProps = {
   cacheEnabled: boolean;
   onCached: () => void;
   onError: (error: unknown) => Promise<void>;
+  onOpen?: () => void;
 };
 function PhotoImage({
+  onOpen,
   photo,
   email,
   online,
@@ -819,8 +842,8 @@ function PhotoImage({
     <>
       <button
         className="image-open"
-        aria-label="View full house photo"
-        onClick={() => zoom.current?.showModal()}
+        aria-label={onOpen ? "View house details" : "View full house photo"}
+        onClick={() => onOpen ? onOpen() : zoom.current?.showModal()}
       >
         <img src={src} alt="House visit photo" loading="lazy" />
       </button>
@@ -854,42 +877,62 @@ function HouseCard({
   checked,
   onSelect,
   onOpen,
+  editable,
+  onShortlist,
   ...imageProps
 }: {
   house: House;
   checked: boolean;
   onSelect: () => void;
   onOpen: () => void;
+  editable: boolean;
+  onShortlist: () => Promise<void>;
 } & Omit<ImageProps, "photo">) {
   const images = orderedPhotos(house);
   const [slide, setSlide] = useState(0);
-  const startX = useRef<number | null>(null);
+  const [shortlisting, setShortlisting] = useState(false);
+  const start = useRef<{ x: number; y: number } | null>(null);
   const swiped = useRef(false);
   const index = Math.min(slide, Math.max(0, images.length - 1));
   useEffect(() => {
     setSlide(0);
   }, [house.id, house.data.coverPhotoId]);
   function move(direction: number) {
-    setSlide((index + direction + images.length) % images.length);
+    if (images.length > 1)
+      setSlide((current) => (Math.min(current, images.length - 1) + direction + images.length) % images.length);
   }
   return (
-    <article className="house-card">
+    <article className="house-card" onClick={(event) => {
+      if (!(event.target as HTMLElement).closest("button, a, input, label, dialog")) onOpen();
+    }}>
       <div
         className="card-photo"
+        tabIndex={images.length > 1 ? 0 : undefined}
+        role="group"
+        aria-label={`Photos of ${label(house)}. Use left and right arrow keys.`}
+        onKeyDown={(event) => {
+          if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+            event.preventDefault();
+            event.stopPropagation();
+            move(event.key === "ArrowRight" ? 1 : -1);
+          }
+        }}
         onTouchStart={(event) => {
-          startX.current = event.touches[0].clientX;
+          start.current = { x: event.touches[0].clientX, y: event.touches[0].clientY };
           swiped.current = false;
         }}
         onTouchEnd={(event) => {
-          if (startX.current !== null && images.length > 1) {
-            const delta = event.changedTouches[0].clientX - startX.current;
-            if (Math.abs(delta) > 40) {
+          if (start.current && images.length > 1) {
+            const delta = event.changedTouches[0].clientX - start.current.x;
+            const vertical = event.changedTouches[0].clientY - start.current.y;
+            if (Math.abs(delta) > 40 && Math.abs(delta) > Math.abs(vertical)) {
               swiped.current = true;
               move(delta < 0 ? 1 : -1);
             }
           }
-          startX.current = null;
+          start.current = null;
         }}
+        onTouchCancel={() => { start.current = null; swiped.current = false; }}
         onClickCapture={(event) => {
           if (swiped.current) {
             event.preventDefault();
@@ -899,7 +942,7 @@ function HouseCard({
         }}
       >
         {images[index] ? (
-          <PhotoImage photo={images[index]} {...imageProps} />
+          <PhotoImage photo={images[index]} {...imageProps} onOpen={onOpen} />
         ) : (
           <div className="photo-placeholder">
             <span>⌂</span>
@@ -968,6 +1011,18 @@ function HouseCard({
               ? `Visited ${new Date(house.data.visitDate + "T00:00:00").toLocaleDateString("en-IN", { day: "numeric", month: "short" })}`
               : "Visit date not added"}
           </span>
+          <button
+            className="shortlist-button"
+            disabled={!editable || shortlisting}
+            aria-pressed={house.data.status === "shortlisted"}
+            onClick={async () => {
+              setShortlisting(true);
+              try { await onShortlist(); }
+              finally { setShortlisting(false); }
+            }}
+          >
+            {house.data.status === "shortlisted" ? "♥ Remove from shortlist" : "♡ Shortlist"}
+          </button>
           <button className="text-button" onClick={onOpen}>
             View details →
           </button>
