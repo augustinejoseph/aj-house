@@ -61,6 +61,8 @@ export default function HouseApp() {
   const [role, setRole] = useState<AccessRole>("viewer");
   const [manageAccess, setManageAccess] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [signingIn, setSigningIn] = useState(false);
+  const signInPending = useRef(false);
   const [online, setOnline] = useState(true);
   const editable = online && canEdit(role);
   const [message, setMessage] = useState("");
@@ -334,13 +336,28 @@ export default function HouseApp() {
         </p>
         <button
           className="primary"
-          disabled={!online}
-          onClick={() => {
-            localStorage.removeItem("aj-house-signout");
-            void signIn("google", { callbackUrl: "/" });
+          disabled={!online || signingIn}
+          aria-busy={signingIn}
+          onClick={async () => {
+            if (signInPending.current) return;
+            signInPending.current = true;
+            setSigningIn(true);
+            setMessage("");
+            try {
+              localStorage.removeItem("aj-house-signout");
+              await signIn("google", { callbackUrl: "/" });
+            } catch (error) {
+              signInPending.current = false;
+              setSigningIn(false);
+              setMessage(errorText(error));
+            }
           }}
         >
-          Continue with Google <span>↗</span>
+          {signingIn ? (
+            <><span className="login-spinner" aria-hidden="true" /> Connecting to Google…</>
+          ) : (
+            <>Continue with Google <span>↗</span></>
+          )}
         </button>
         <small>Private access for approved family members.</small>
         {!online && (

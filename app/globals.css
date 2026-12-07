@@ -1472,3 +1472,19 @@ tbody th {
     font-size: 25px;
   }
 }
+.login-spinner {
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  vertical-align: middle;
+  animation: login-spin 0.8s linear infinite;
+}
+@keyframes login-spin {
+  to { transform: rotate(360deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .login-spinner { animation: none; }
+}

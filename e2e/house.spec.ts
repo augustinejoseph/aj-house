@@ -2,6 +2,34 @@ import type { House } from "../lib/model";
 import { test, expect, type Page } from "@playwright/test";
 const firstId = "a8b04acb-f472-4a26-a83c-6355a87a10b1";
 const secondId = "a8b04acb-f472-4a26-a83c-6355a87a10b2";
+test("Google login shows progress and allows retry after a failed request", async ({ page }) => {
+  await page.route("**/api/me", (route) =>
+    route.fulfill({ status: 401, json: { error: "Please sign in" } }),
+  );
+  await page.route("**/api/auth/providers", (route) =>
+    route.fulfill({ json: { google: { id: "google", type: "oauth" } } }),
+  );
+  await page.route("**/api/auth/csrf", (route) =>
+    route.fulfill({ json: { csrfToken: "test-token" } }),
+  );
+  let failRequest!: () => void;
+  const pending = new Promise<void>((resolve) => { failRequest = resolve; });
+  let attempts = 0;
+  await page.route("**/api/auth/signin/google*", async (route) => {
+    attempts++;
+    await pending;
+    await route.abort("failed");
+  });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Continue with Google" }).click();
+  const connecting = page.getByRole("button", { name: "Connecting to Google…" });
+  await expect(connecting).toBeDisabled();
+  await expect(connecting).toHaveAttribute("aria-busy", "true");
+  await expect.poll(() => attempts).toBe(1);
+  failRequest();
+  await expect(page.getByRole("button", { name: "Continue with Google" })).toBeEnabled();
+  await expect(page.getByRole("status")).toContainText("fetch");
+});
 const data = {
   title: "The corner house",
   price: 7500000,
