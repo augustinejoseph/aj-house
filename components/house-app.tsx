@@ -7,6 +7,7 @@ import {
   money,
   lakhsToRupees,
   rupeesToLakhs,
+  orderedPhotos,
   type House,
   type HouseInput,
   type Photo,
@@ -22,7 +23,6 @@ import {
   snapshot,
 } from "@/lib/offline";
 import { canEdit, type AccessRole } from "@/lib/roles";
-import { orderedPhotos } from "@/lib/model";
 import VideoPreview from "./video-preview";
 import AccessPanel from "./access-panel";
 import AgentPicker from "./agent-picker";
